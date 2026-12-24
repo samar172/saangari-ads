@@ -178,9 +178,9 @@ export default function InvoiceDetail() {
               {invoice.order?.discountAmount > 0 && <Row k={`Discount (${invoice.order.discountPct}%)`}><span className="text-red-600">−<Money value={invoice.order.discountAmount} /></span></Row>}
               </>}
               <Row k="Taxable Amount"><Money value={invoice.amount} /></Row>
-              {invoice.cgst > 0 && <Row k="CGST 9%"><Money value={invoice.cgst} /></Row>}
-              {invoice.sgst > 0 && <Row k="SGST 9%"><Money value={invoice.sgst} /></Row>}
-              {invoice.igst > 0 && <Row k="IGST 18%"><Money value={invoice.igst} /></Row>}
+              {invoice.cgst > 0 && <Row k={`CGST ${(invoice.gstRate || 18) / 2}%`}><Money value={invoice.cgst} /></Row>}
+              {invoice.sgst > 0 && <Row k={`SGST ${(invoice.gstRate || 18) / 2}%`}><Money value={invoice.sgst} /></Row>}
+              {invoice.igst > 0 && <Row k={`IGST ${invoice.gstRate || 18}%`}><Money value={invoice.igst} /></Row>}
               <div className="flex justify-between border-t border-slate-300 pt-3 mt-2 text-base font-bold text-brand">
                 <span>Grand Total</span>
                 <Money value={invoice.total} />

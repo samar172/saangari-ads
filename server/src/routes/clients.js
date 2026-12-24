@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const prisma = require('../db');
 const { requireRole, requirePermission } = require('../middleware/auth');
+const { normalizeGstRate } = require('../utils/pricing');
 
 router.get('/', requirePermission('clients', 'view'), async (req, res) => {
   const { q } = req.query;
@@ -47,7 +48,7 @@ router.post('/', requirePermission('clients', 'add'), async (req, res) => {
     const client = await prisma.client.create({
       data: {
         name, phone: String(phone).trim(), email, company, gstNumber,
-        taxCategory: taxCategory || 'NON_GST', address,
+        taxCategory: taxCategory || 'NON_GST', gstRate: normalizeGstRate(req.body?.gstRate), address,
         ...(state ? { state } : {}),
         categoryId: categoryId ? Number(categoryId) : null,
       },
@@ -61,8 +62,8 @@ router.post('/', requirePermission('clients', 'add'), async (req, res) => {
 });
 
 router.patch('/:id', requirePermission('clients', 'edit'), async (req, res) => {
-  const { name, phone, email, company, gstNumber, taxCategory, address, state, categoryId } = req.body || {};
-  const data = { name, phone, email, company, gstNumber, taxCategory, address, state };
+  const { name, phone, email, company, gstNumber, taxCategory, address, state, categoryId, gstRate } = req.body || {};
+  const data = { name, phone, email, company, gstNumber, taxCategory, address, state, ...(gstRate !== undefined ? { gstRate: normalizeGstRate(gstRate) } : {}) };
   Object.keys(data).forEach((k) => data[k] === undefined && delete data[k]);
   const clientId = Number(req.params.id);
   // An empty string means "clear the category", which Prisma wants as null.

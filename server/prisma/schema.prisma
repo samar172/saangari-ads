@@ -234,6 +234,8 @@ model Client {
   company     String?
   gstNumber   String?
   taxCategory TaxCategory @default(NON_GST)
+  // GST rate for this client's bookings when taxCategory is GST: 18 (standard) or 5.
+  gstRate     Float       @default(18)
   state       String?     @default("Rajasthan")
   address     String?
   createdAt   DateTime    @default(now())
@@ -432,6 +434,7 @@ model Order {
 
   // Tax
   taxCategory   TaxCategory @default(NON_GST)
+  gstRate     Float @default(18) // 18 or 5, taken from the client at booking
   interState    Boolean     @default(false)
   placeOfSupply String?     @default("Rajasthan")
 
@@ -493,6 +496,8 @@ model Booking {
   // per site — Order.chargesPerSite). Summed into the order's totals.
   printCharge Float @default(0)
   mountCharge Float @default(0)
+  // Rental given free of cost: the line is kept (site, dates) but its rent is ₹0.
+  rentalFree  Boolean @default(false)
   // Per-site printing detail (new bookings): no. of flex prints for this site
   // and the material. Partner cost = prints × site sqft × material ₹/sqft.
   // Null on older campaigns → the order-level prints/material apply.

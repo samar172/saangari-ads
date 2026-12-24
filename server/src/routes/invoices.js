@@ -153,7 +153,7 @@ router.patch('/:id/commercials', requirePermission('invoices', 'edit'), async (r
   // commercials (a monthly bill only carries its month), honour the invoice's
   // own tax category, and allow editing the issue/due dates.
   const draft = await redraftInvoice(invoice.id);
-  const split = gstSplit(invoice.taxCategory, invoice.interState, draft.taxable);
+  const split = gstSplit(invoice.taxCategory, invoice.interState, draft.taxable, invoice.gstRate);
   const updatedInvoice = await prisma.invoice.update({
     where: { id: invoice.id },
     data: {

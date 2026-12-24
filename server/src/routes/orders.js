@@ -4,7 +4,7 @@ const PDFDocument = require('pdfkit');
 const { Prisma } = require('@prisma/client');
 const prisma = require('../db');
 const { requireRole, requirePermission } = require('../middleware/auth');
-const { computeOrder, computeLine, recomputeOrderTotals, computeTds } = require('../utils/pricing');
+const { computeOrder, computeLine, recomputeOrderTotals, computeTds, normalizeGstRate } = require('../utils/pricing');
 const { settleInCash } = require('../utils/settle');
 const { applyPaymentEdit } = require('../utils/payments');
 const { advanceCampaignLifecycle } = require('../utils/lifecycle');
@@ -230,7 +230,7 @@ async function priceFromBody(body) {
   const {
     items = [], addOns = [], noOfPrints = 0, printRate = 0, mountingCost = 0,
     discountPct = 0, discountFlat = 0, taxCategory = 'NON_GST', interState = false, type = 'REGULAR',
-    chargesPerSite = false, reprintTotal = 0,
+    chargesPerSite = false, reprintTotal = 0, gstRate = 18,
   } = body;
   if (!Array.isArray(items) || items.length === 0) throw new Error('Add at least one site');
 
@@ -244,13 +244,13 @@ async function priceFromBody(body) {
     const site = byId[Number(i.siteId)];
     if (!site) throw new Error(`Site ${i.siteId} not found`);
     // Refuse a ₹0 line: a site with no rate silently priced the booking at nothing.
-    const hasRate = Number(i.monthlyRateOverride) > 0 || Number(i.dayRateOverride) > 0
+    const hasRate = !!i.rentalFree || Number(i.monthlyRateOverride) > 0 || Number(i.dayRateOverride) > 0
       || Number(site.monthlyRate) > 0 || (billPerDay && Number(site.dayRate) > 0);
     if (!hasRate) throw new Error(`${site.code} has no rate set — set its rate in Inventory, or enter a rate on the line.`);
     return {
       siteId: site.id, monthlyRate: site.monthlyRate, dayRate: site.dayRate, billPerDay, startDate: i.startDate, endDate: i.endDate,
       dayRateOverride: i.dayRateOverride, monthlyRateOverride: i.monthlyRateOverride,
-      printCharge: i.printCharge, mountCharge: i.mountCharge,
+      printCharge: i.printCharge, mountCharge: i.mountCharge, rentalFree: !!i.rentalFree,
     };
   });
 
@@ -260,7 +260,7 @@ async function priceFromBody(body) {
   const result = computeOrder({
     items: pricedItems, addOns, noOfPrints, printRate, mountingCost,
     discountPct: discPct, discountFlat: Math.max(0, Number(discountFlat) || 0), taxCategory, interState,
-    chargesPerSite: !!chargesPerSite, reprintTotal,
+    chargesPerSite: !!chargesPerSite, reprintTotal, gstRate,
   });
   return { result, sites: byId };
 }
@@ -275,7 +275,7 @@ router.post('/', requirePermission('campaigns', 'add'), async (req, res) => {
     taxCategory: rawTaxCategory = 'NON_GST', interState = false, placeOfSupply,
     paymentTerms: rawPaymentTerms = 'ADVANCE',
     discountPct = 0, discountFlat = 0, discountRemarks, printRemarks, addOns = [], notes, status = 'QUOTATION',
-    billingCycle = null, nextBillingDate = null, chargesPerSite = false,
+    billingCycle = null, nextBillingDate = null, chargesPerSite = false, gstRate: rawGstRate,
   } = body;
 
   // Only the two known terms are allowed; anything else falls back to ADVANCE.
@@ -317,9 +317,13 @@ router.post('/', requirePermission('campaigns', 'add'), async (req, res) => {
     if (!it.siteId || !it.startDate || !it.endDate) return res.status(400).json({ error: 'Each site needs a start and end date' });
   }
 
+  // GST rate: the one chosen on the booking, else the client's (18% or 5%).
+  const clientRow = await prisma.client.findUnique({ where: { id: Number(clientId) }, select: { gstRate: true } });
+  const gstRate = normalizeGstRate(rawGstRate ?? clientRow?.gstRate);
+
   // Price it
   let priced;
-  try { priced = await priceFromBody({ items, addOns, noOfPrints, printRate, mountingCost, discountPct, discountFlat, taxCategory, interState, type, chargesPerSite }); }
+  try { priced = await priceFromBody({ items, addOns, noOfPrints, printRate, mountingCost, discountPct, discountFlat, taxCategory, interState, type, chargesPerSite, gstRate }); }
   catch (e) { return res.status(400).json({ error: e.message }); }
 
   // Reject a request that double-books the same site against itself: two lines
@@ -388,7 +392,7 @@ router.post('/', requirePermission('campaigns', 'add'), async (req, res) => {
         printCost: Math.round(Number(printCost) || 0),
         mountingCost: r.mountingTotal, chargesPerSite: !!chargesPerSite,
         monitoring: !!monitoring, monitorStart: !!monitorStart, monitorMid: !!monitorMid, monitorEnd: !!monitorEnd,
-        taxCategory, interState: !!interState, placeOfSupply: placeOfSupply || 'Rajasthan',
+        taxCategory, gstRate, interState: !!interState, placeOfSupply: placeOfSupply || 'Rajasthan',
         paymentTerms,
         discountPct: Math.min(100, Math.max(0, Number(discountPct) || 0)),
         discountFlat: Math.max(0, Number(discountFlat) || 0), discountRemarks, printRemarks: printRemarks || null,
@@ -414,7 +418,7 @@ router.post('/', requirePermission('campaigns', 'add'), async (req, res) => {
           startDate: new Date(src.startDate),
           endDate: new Date(src.endDate),
           days: line.days, dayRate: line.dayRate, subtotal: line.subtotal,
-          printCharge: line.printCharge, mountCharge: line.mountCharge,
+          printCharge: line.printCharge, mountCharge: line.mountCharge, rentalFree: !!src.rentalFree,
           ...sitePrintFields(src, chargesPerSite),
           displayNotes: src.displayNotes || null,
         },
@@ -492,7 +496,7 @@ router.put('/:id', requireRole('SUPER_ADMIN'), async (req, res) => {
     paymentTerms: rawPaymentTerms = 'ADVANCE',
     discountPct = 0, discountFlat = existing.discountFlat, discountRemarks, printRemarks = existing.printRemarks, addOns = [], notes,
     billingCycle = existing.billingCycle, nextBillingDate = existing.nextBillingDate,
-    chargesPerSite = existing.chargesPerSite,
+    chargesPerSite = existing.chargesPerSite, gstRate: rawGstRate = existing.gstRate,
   } = body;
 
   const paymentTerms = rawPaymentTerms === 'POSTPAID' ? 'POSTPAID' : 'ADVANCE';
@@ -516,8 +520,9 @@ router.put('/:id', requireRole('SUPER_ADMIN'), async (req, res) => {
     effectiveCategoryId = client.categoryId;
   }
 
+  const gstRate = normalizeGstRate(rawGstRate);
   let priced;
-  try { priced = await priceFromBody({ items, addOns, noOfPrints, printRate, mountingCost, discountPct, discountFlat, taxCategory, interState, type, chargesPerSite, reprintTotal: existing.reprintTotal || 0 }); }
+  try { priced = await priceFromBody({ items, addOns, noOfPrints, printRate, mountingCost, discountPct, discountFlat, taxCategory, interState, type, chargesPerSite, gstRate, reprintTotal: existing.reprintTotal || 0 }); }
   catch (e) { return res.status(400).json({ error: e.message }); }
 
   // Same self-overlap guard as create: two lines on one site with overlapping
@@ -594,7 +599,7 @@ router.put('/:id', requireRole('SUPER_ADMIN'), async (req, res) => {
           siteId: line.siteId, type, status: st,
           startDate: new Date(src.startDate), endDate: new Date(src.endDate),
           days: line.days, dayRate: line.dayRate, subtotal: line.subtotal,
-          printCharge: line.printCharge, mountCharge: line.mountCharge,
+          printCharge: line.printCharge, mountCharge: line.mountCharge, rentalFree: !!src.rentalFree,
           ...sitePrintFields(src, chargesPerSite),
           displayNotes: src.displayNotes || null,
         };
@@ -633,7 +638,7 @@ router.put('/:id', requireRole('SUPER_ADMIN'), async (req, res) => {
           printCost: Math.round(Number(printCost) || 0),
           mountingCost: r.mountingTotal, chargesPerSite: !!chargesPerSite,
           monitoring: !!monitoring, monitorStart: !!monitorStart, monitorMid: !!monitorMid, monitorEnd: !!monitorEnd,
-          taxCategory, interState: !!interState, placeOfSupply: placeOfSupply || 'Rajasthan',
+          taxCategory, gstRate, interState: !!interState, placeOfSupply: placeOfSupply || 'Rajasthan',
           paymentTerms,
           billingCycle: billingCycle || null,
           nextBillingDate: nextBillingDate ? new Date(nextBillingDate) : (billingCycle ? new Date(minStart.format('YYYY-MM-DD')) : null),
@@ -769,7 +774,7 @@ router.post('/:id/payments', requirePermission('payments', 'add'), async (req, r
     tdsAmount = Math.min(gross, Math.max(0, Math.round(Number(tdsAmountBody) || 0)));
     netReceived = gross - tdsAmount;
   } else {
-    ({ tdsAmount, netReceived } = computeTds(gross, pct, order.taxCategory === 'GST'));
+    ({ tdsAmount, netReceived } = computeTds(gross, pct, order.taxCategory === 'GST', order.gstRate));
   }
 
   // Payment date defaults to now but can be back-dated (a payment logged a few
@@ -1016,10 +1021,10 @@ router.post('/:id/items/:lineId/stop', requirePermission('campaigns', 'edit'), a
   // rate; regular lines at their own monthly rent (÷30 per day), never the
   // site's separate loose day rate.
   const priced = line.type === 'LOOSE'
-    ? computeLine({ monthlyRate: line.site.monthlyRate, startDate: line.startDate, endDate: endDate.toDate(), dayRateOverride: line.dayRate, billPerDay: true })
+    ? computeLine({ monthlyRate: line.site.monthlyRate, startDate: line.startDate, endDate: endDate.toDate(), dayRateOverride: line.dayRate, billPerDay: true, rentalFree: line.rentalFree })
     : computeLine({
         monthlyRate: line.days ? (line.subtotal * 30) / line.days : line.site.monthlyRate,
-        startDate: line.startDate, endDate: endDate.toDate(), billPerDay: false,
+        startDate: line.startDate, endDate: endDate.toDate(), billPerDay: false, rentalFree: line.rentalFree,
       });
 
   await prisma.$transaction(async (tx) => {
@@ -1188,8 +1193,9 @@ router.get('/:id/quotation.pdf', requireRole('SALES', 'MANAGER', 'FINANCE'), asy
   if (order.addOnTotal) totalRow('Add-ons', order.addOnTotal);
   if (order.discountAmount) totalRow(`Discount (${order.discountPct}%)`, -order.discountAmount);
   totalRow('Taxable Value', order.taxableAmount);
-  if (order.interState && order.igst) totalRow('IGST 18%', order.igst);
-  if (!order.interState && order.gstAmount) { totalRow('CGST 9%', order.cgst); totalRow('SGST 9%', order.sgst); }
+  const gstPct = order.gstRate || 18;
+  if (order.interState && order.igst) totalRow(`IGST ${gstPct}%`, order.igst);
+  if (!order.interState && order.gstAmount) { totalRow(`CGST ${gstPct / 2}%`, order.cgst); totalRow(`SGST ${gstPct / 2}%`, order.sgst); }
   totalRow('Grand Total', order.grandTotal, true);
 
   if (order.company?.termsAndConditions) {
@@ -1300,7 +1306,7 @@ router.get('/:id/proposal.pdf', requireRole('SALES', 'MANAGER', 'FINANCE'), asyn
     .text(INR(order.grandTotal), col.amt + 4, y + 5, { width: bodyW - (col.amt - M) - 8, align: 'right' });
   y += rowH + 3;
   doc.font('Helvetica-Oblique').fontSize(8).fillColor('#333')
-    .text(order.taxCategory === 'GST' ? '*GST Applicable 18%' : '*GST not applicable', M, y, { width: bodyW, align: 'right' });
+    .text(order.taxCategory === 'GST' ? `*GST Applicable ${order.gstRate || 18}%` : '*GST not applicable', M, y, { width: bodyW, align: 'right' });
   y += 16;
 
   // ── Terms & Conditions ──

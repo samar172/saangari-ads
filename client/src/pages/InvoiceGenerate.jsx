@@ -72,7 +72,7 @@ export default function InvoiceGenerate() {
 
         {plan && (
           <div className="mt-3">
-            <BillPeriodPicker orderId={orderId} taxCategory={selectedOrder?.taxCategory} plan={plan} onChange={setPick} />
+            <BillPeriodPicker orderId={orderId} taxCategory={selectedOrder?.taxCategory} gstRate={selectedOrder?.gstRate} plan={plan} onChange={setPick} />
             <div className="mt-3"><BillExtras plan={plan} taxCategory={selectedOrder?.taxCategory} value={extras} onChange={setExtras} /></div>
           </div>
         )}

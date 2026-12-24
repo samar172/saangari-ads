@@ -4,13 +4,13 @@
 // server's computeTds so the on-screen preview matches what gets recorded.
 export const GST_RATE = 18;
 
-export function tdsBaseOf(gross, isGst) {
+export function tdsBaseOf(gross, isGst, gstRate = GST_RATE) {
   const g = Number(gross) || 0;
-  return isGst ? g / (1 + GST_RATE / 100) : g;
+  return isGst ? g / (1 + (Number(gstRate) || GST_RATE) / 100) : g;
 }
 
-export function tdsAmountOf(gross, pct, isGst) {
+export function tdsAmountOf(gross, pct, isGst, gstRate = GST_RATE) {
   const p = Number(pct) || 0;
   if (!(p > 0)) return 0;
-  return Math.round(tdsBaseOf(gross, isGst) * p / 100);
+  return Math.round(tdsBaseOf(gross, isGst, gstRate) * p / 100);
 }

@@ -123,7 +123,7 @@ async function buildBillXlsx(invoice, { header } = {}) {
   let tGst = null;
   if (m.gst) {
     r += 1; tGst = r;
-    labelRow(r, 'GST @18%', { formula: `ROUND(H${tTotal}*18%,0)`, result: m.gstAmount });
+    labelRow(r, `GST @${m.gstRate}%`, { formula: `ROUND(H${tTotal}*${m.gstRate}%,0)`, result: m.gstAmount });
   }
   r += 1;
   const red = { color: { argb: 'FFFF0000' } };
@@ -153,9 +153,9 @@ async function buildBillXlsx(invoice, { header } = {}) {
       set(`G${h1}`, 'Total \nTax Amount', { alignment: { horizontal: 'center', wrapText: true } });
       set(`C${h2}`, 'Rate'); set(`D${h2}`, 'Amount'); set(`E${h2}`, 'Rate'); set(`F${h2}`, 'Amount');
       set(`B${v}`, { formula: `H${tTotal}`, result: m.taxable });
-      set(`C${v}`, 0.09, { numFmt: '0%' });
+      set(`C${v}`, m.gstRate / 200, { numFmt: m.gstRate === 18 ? '0%' : '0.0%' });
       set(`D${v}`, { formula: `ROUND(H${tGst}/2,0)`, result: m.cgst }, { numFmt: '0.00;[Red]0.00' });
-      set(`E${v}`, 0.09, { numFmt: '0%' });
+      set(`E${v}`, m.gstRate / 200, { numFmt: m.gstRate === 18 ? '0%' : '0.0%' });
       set(`F${v}`, { formula: `H${tGst}-D${v}`, result: m.sgst }, { numFmt: '0.00;[Red]0.00' });
       ws.mergeCells(`G${v}:H${v}`);
       set(`G${v}`, { formula: `D${v}+F${v}`, result: m.cgst + m.sgst }, { alignment: ctr, numFmt: '0.00' });
@@ -176,7 +176,7 @@ async function buildBillXlsx(invoice, { header } = {}) {
       set(`A${t}`, 'TOTAL', { font: { bold: true } });
       set(`B${t}`, { formula: `H${tTotal}`, result: m.taxable });
       ws.mergeCells(`C${t}:D${t}`); ws.mergeCells(`E${t}:F${t}`); ws.mergeCells(`G${t}:H${t}`);
-      set(`C${t}`, 0.18, { numFmt: '0%', alignment: ctr });
+      set(`C${t}`, m.gstRate / 100, { numFmt: '0%', alignment: ctr });
       set(`E${t}`, { formula: `H${tGst}`, result: m.igstAmount }, { numFmt: '0', alignment: ctr });
       set(`G${t}`, { formula: `E${t}`, result: m.igstAmount }, { numFmt: '0.00', alignment: ctr });
     }

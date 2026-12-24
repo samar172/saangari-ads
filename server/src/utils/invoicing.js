@@ -1,7 +1,7 @@
 const dayjs = require('dayjs');
 const prisma = require('../db');
 const { nextInvoiceNo } = require('./counters');
-const { GST_RATE } = require('./pricing');
+const { GST_RATE, normalizeGstRate } = require('./pricing');
 const { logActivity } = require('./activity');
 const { billingPlan, redraftFor } = require('./billingPlan');
 
@@ -18,15 +18,16 @@ function lastWorkingDayOfMonth(d) {
 }
 
 // GST split for a chosen tax category over a taxable amount.
-function gstSplit(taxCategory, interState, taxableAmount) {
+function gstSplit(taxCategory, interState, taxableAmount, gstRate = GST_RATE) {
   const gstApplicable = taxCategory === 'GST';
-  const gstAmount = gstApplicable ? Math.round(taxableAmount * GST_RATE / 100) : 0;
+  const rate = normalizeGstRate(gstRate);
+  const gstAmount = gstApplicable ? Math.round(taxableAmount * rate / 100) : 0;
   let cgst = 0, sgst = 0, igst = 0;
   if (gstApplicable) {
     if (interState) igst = gstAmount;
     else { cgst = Math.round(gstAmount / 2); sgst = gstAmount - cgst; }
   }
-  return { gstApplicable, gstAmount, cgst, sgst, igst, total: taxableAmount + gstAmount };
+  return { gstApplicable, gstRate: rate, gstAmount, cgst, sgst, igst, total: taxableAmount + gstAmount };
 }
 
 // Is this invoice still inside its edit window? Paid and cancelled invoices are
@@ -112,7 +113,7 @@ async function createInvoiceForOrder({ orderId, force = false, dueDate, user, pe
 
   const taxCategory = order.taxCategory;
   const interState = order.interState;
-  const split = gstSplit(taxCategory, interState, draft.taxable);
+  const split = gstSplit(taxCategory, interState, draft.taxable, order.gstRate);
   // Bank printed on the bill (GST bills): the one picked, else the default.
   const accounts = bankAccountsOf(order.company);
   const bank = (bankAccountId && accounts.find((a) => String(a.id) === String(bankAccountId))) || await defaultBankFor(order);
@@ -122,7 +123,7 @@ async function createInvoiceForOrder({ orderId, force = false, dueDate, user, pe
     data: {
       invoiceNo, orderId: order.id, clientId: order.clientId, companyId: order.companyId, taxCategory,
       interState, amount: draft.taxable,
-      gstRate: split.gstApplicable ? GST_RATE : 0,
+      gstRate: split.gstApplicable ? split.gstRate : 0,
       cgst: split.cgst, sgst: split.sgst, igst: split.igst, gstAmount: split.gstAmount,
       total: split.total, status: 'SENT', generatedById: user?.id,
       dueDate: dueDate ? new Date(dueDate) : lastWorkingDayOfMonth(new Date()),
@@ -233,13 +234,13 @@ async function createReprintInvoice({ reprintId, user, dueDate }) {
   }).filter((r) => r.price);
   const taxable = rows.reduce((s, r) => s + r.price, 0);
   if (!taxable) { const e = new Error(`${rp.reprintNo} has no charge to bill.`); e.status = 400; throw e; }
-  const split = gstSplit(order.taxCategory, order.interState, taxable);
+  const split = gstSplit(order.taxCategory, order.interState, taxable, order.gstRate);
   const bank = await defaultBankFor(order);
   const invoiceNo = await nextInvoiceNo(order.taxCategory, order.companyId);
   const invoice = await prisma.invoice.create({
     data: {
       invoiceNo, orderId: order.id, clientId: order.clientId, companyId: order.companyId, taxCategory: order.taxCategory,
-      interState: order.interState, amount: taxable, gstRate: split.gstApplicable ? GST_RATE : 0,
+      interState: order.interState, amount: taxable, gstRate: split.gstApplicable ? split.gstRate : 0,
       cgst: split.cgst, sgst: split.sgst, igst: split.igst, gstAmount: split.gstAmount, total: split.total,
       status: 'SENT', generatedById: user?.id,
       dueDate: dueDate ? new Date(dueDate) : lastWorkingDayOfMonth(new Date()),

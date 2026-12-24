@@ -107,6 +107,7 @@ export default function NewBooking() {
     monitorMid: true,
     monitorEnd: true,
     taxCategory: 'NON_GST',
+    gstRate: '18',
     interState: false,
     placeOfSupply: 'Rajasthan',
     paymentTerms: 'ADVANCE',
@@ -189,6 +190,7 @@ export default function NewBooking() {
     if (c) setForm((f) => ({
       ...f,
       taxCategory: c.taxCategory,
+      gstRate: String(c.gstRate || 18),
       interState: (c.state && c.state !== 'Rajasthan') || false,
       categoryId: c.categoryId ? String(c.categoryId) : '',
     }));
@@ -406,7 +408,7 @@ export default function NewBooking() {
   // Live order quote
   useEffect(() => {
     const items = lines.filter((l) => l.siteId && l.startDate && l.endDate)
-      .map((l) => ({ siteId: l.siteId, startDate: l.startDate, endDate: l.endDate, monthlyRateOverride: l.monthlyRateOverride || undefined, dayRateOverride: l.dayRateOverride || undefined, ...chargeOf(l) }));
+      .map((l) => ({ siteId: l.siteId, startDate: l.startDate, endDate: l.endDate, monthlyRateOverride: l.monthlyRateOverride || undefined, dayRateOverride: l.dayRateOverride || undefined, rentalFree: !!l.rentalFree, ...chargeOf(l) }));
     if (items.length === 0) { setQuote(null); return; }
     const t = setTimeout(() => {
       api.post('/orders/quote', {
@@ -422,11 +424,12 @@ export default function NewBooking() {
         discountPct: form.discountMode === 'FLAT' ? 0 : (Number(form.discountPct) || 0),
         discountFlat: form.discountMode === 'FLAT' ? (Number(form.discountFlat) || 0) : 0,
         taxCategory: form.taxCategory,
+        gstRate: Number(form.gstRate) || 18,
         interState: form.interState,
       }).then((r) => setQuote(r.data)).catch(() => setQuote(null));
     }, 250);
     return () => clearTimeout(t);
-  }, [lines, addOns, form.bookingType, form.noOfPrints, form.printRate, form.mountingCost, form.chargeMode, form.typeRates, form.mountings, siteById, form.discountPct, form.taxCategory, form.interState]);
+  }, [lines, addOns, form.bookingType, form.noOfPrints, form.printRate, form.mountingCost, form.chargeMode, form.typeRates, form.mountings, siteById, form.discountPct, form.taxCategory, form.gstRate, form.interState]);
 
   // Validate the essentials, then open the review modal instead of posting
   // straight away — the client asked for a fill → review → confirm flow.
@@ -454,7 +457,7 @@ export default function NewBooking() {
         const clientTax = activeCompany?.gstMandatory ? 'GST'
           : activeCompany?.gstHidden ? 'NON_GST'
           : (form.taxCategory || 'NON_GST');
-        const { data } = await api.post('/clients', { ...clientForm, taxCategory: clientTax });
+        const { data } = await api.post('/clients', { ...clientForm, taxCategory: clientTax, gstRate: Number(form.gstRate) || 18 });
         clientId = data.id;
       }
       if (!clientId) throw { response: { data: { error: 'Select or create a client' } } };
@@ -491,6 +494,7 @@ export default function NewBooking() {
         monitorMid: form.monitoring && form.monitorMid,
         monitorEnd: form.monitoring && form.monitorEnd,
         taxCategory: effectiveTaxCategory,
+        gstRate: Number(form.gstRate) || 18,
         interState: form.interState,
         placeOfSupply: form.placeOfSupply,
         paymentTerms: form.paymentTerms,
@@ -505,6 +509,7 @@ export default function NewBooking() {
           siteId: l.siteId, startDate: l.startDate, endDate: l.endDate,
           monthlyRateOverride: l.monthlyRateOverride || undefined,
           dayRateOverride: l.dayRateOverride || undefined,
+          rentalFree: !!l.rentalFree,
           displayNotes: l.displayNotes || undefined,
           ...chargeOf(l),
           ...(form.chargeMode === 'SITE' ? { prints: l.prints === '' || l.prints == null ? 1 : Number(l.prints) || 0, printMaterial: l.printMaterial || form.printMaterial || null } : {}),
@@ -684,14 +689,16 @@ export default function NewBooking() {
                             <div className="text-[10px] text-slate-400 mb-0.5 flex items-center justify-between">Rate/Day
                               {lines.length > 1 && l.dayRateOverride && <button type="button" className="text-brand hover:underline" title="Apply this rate to all sites" onClick={() => applyRateToAll('dayRateOverride', l.dayRateOverride)}>→ all</button>}
                             </div>
-                            <input type="number" className="input py-1 text-xs" placeholder={s ? String(s.dayRate > 0 ? s.dayRate : Math.round(s.monthlyRate / 30)) : ''} value={l.dayRateOverride || ''} onChange={(e) => updateLine(i, 'dayRateOverride', e.target.value)} onBlur={(e) => fillBlankRates('dayRateOverride', e.target.value)} />
+                            <input type="number" className="input py-1 text-xs" placeholder={s ? String(s.dayRate > 0 ? s.dayRate : Math.round(s.monthlyRate / 30)) : ''} value={l.dayRateOverride || ''} onChange={(e) => updateLine(i, 'dayRateOverride', e.target.value)} onBlur={(e) => fillBlankRates('dayRateOverride', e.target.value)} disabled={!!l.rentalFree} />
+                            <label className="flex items-center gap-1 mt-1 text-[10px] text-slate-500 cursor-pointer"><input type="checkbox" checked={!!l.rentalFree} onChange={(e) => updateLine(i, 'rentalFree', e.target.checked)} />Free rental</label>
                           </div>
                         ) : (
                           <div>
                             <div className="text-[10px] text-slate-400 mb-0.5 flex items-center justify-between">Rate/Month
                               {lines.length > 1 && l.monthlyRateOverride && <button type="button" className="text-brand hover:underline" title="Apply this rate to all sites" onClick={() => applyRateToAll('monthlyRateOverride', l.monthlyRateOverride)}>→ all</button>}
                             </div>
-                            <input type="number" className="input py-1 text-xs" placeholder={s ? String(s.monthlyRate) : ''} value={l.monthlyRateOverride || ''} onChange={(e) => updateLine(i, 'monthlyRateOverride', e.target.value)} onBlur={(e) => fillBlankRates('monthlyRateOverride', e.target.value)} />
+                            <input type="number" className="input py-1 text-xs" placeholder={s ? String(s.monthlyRate) : ''} value={l.monthlyRateOverride || ''} onChange={(e) => updateLine(i, 'monthlyRateOverride', e.target.value)} onBlur={(e) => fillBlankRates('monthlyRateOverride', e.target.value)} disabled={!!l.rentalFree} />
+                            <label className="flex items-center gap-1 mt-1 text-[10px] text-slate-500 cursor-pointer"><input type="checkbox" checked={!!l.rentalFree} onChange={(e) => updateLine(i, 'rentalFree', e.target.checked)} />Free rental</label>
                           </div>
                         )}
                         <div>
@@ -1009,7 +1016,7 @@ export default function NewBooking() {
             )}
             {activeCompany?.gstMandatory && (
               <div className="rounded-lg bg-blue-50 border border-blue-200 px-3 py-2 text-xs text-blue-700">
-                {activeCompany.name}: GST (18%) is mandatory on all orders.
+                {activeCompany.name}: GST is mandatory on all orders (18% or 5%, per client).
               </div>
             )}
             <div className="grid sm:grid-cols-2 gap-4">
@@ -1018,7 +1025,7 @@ export default function NewBooking() {
                   <label className="label">Tax Category</label>
                   <select className="input" value={form.taxCategory} onChange={(e) => set('taxCategory', e.target.value)}>
                     <option value="NON_GST">Non-GST</option>
-                    <option value="GST">GST (18%)</option>
+                    <option value="GST">GST</option>
                   </select>
                 </div>
               )}
@@ -1031,6 +1038,21 @@ export default function NewBooking() {
                   </select>
                 </div>
               )}
+              {(form.taxCategory === 'GST' || activeCompany?.gstMandatory) && !activeCompany?.gstHidden && (
+                <div>
+                  <label className="label">GST rate</label>
+                  <select className="input" value={form.gstRate} onChange={(e) => set('gstRate', e.target.value)}>
+                    <option value="18">18% (standard)</option>
+                    <option value="5">5%</option>
+                  </select>
+                </div>
+              )}
+              <div className="flex items-end">
+                <label className="flex items-center gap-2 pb-2.5 cursor-pointer">
+                  <input type="checkbox" checked={lines.length > 0 && lines.every((l) => l.rentalFree)} onChange={(e) => setLines((ls) => ls.map((l) => ({ ...l, rentalFree: e.target.checked })))} />
+                  <span className="text-sm text-slate-700">Rental free of cost <span className="text-xs text-slate-400">(all sites — printing &amp; mounting still charged)</span></span>
+                </label>
+              </div>
               <div>
                 <label className="label">Discount</label>
                 <div className="flex gap-2">
@@ -1066,9 +1088,9 @@ export default function NewBooking() {
                 {quote.addOnTotal > 0 && <Line k="Add-ons" v={<Money value={quote.addOnTotal} />} />}
                 {quote.discountAmount > 0 && <Line k={`Discount (${form.discountPct}%)`} v={<span className="text-red-600">−<Money value={quote.discountAmount} /></span>} />}
                 <div className="flex justify-between border-t border-slate-200 pt-2"><dt className="text-slate-600 font-medium">Taxable</dt><dd className="font-semibold"><Money value={quote.taxableAmount} /></dd></div>
-                {quote.cgst > 0 && <Line k="CGST 9%" v={<Money value={quote.cgst} />} />}
-                {quote.sgst > 0 && <Line k="SGST 9%" v={<Money value={quote.sgst} />} />}
-                {quote.igst > 0 && <Line k="IGST 18%" v={<Money value={quote.igst} />} />}
+                {quote.cgst > 0 && <Line k={`CGST ${(Number(form.gstRate) || 18) / 2}%`} v={<Money value={quote.cgst} />} />}
+                {quote.sgst > 0 && <Line k={`SGST ${(Number(form.gstRate) || 18) / 2}%`} v={<Money value={quote.sgst} />} />}
+                {quote.igst > 0 && <Line k={`IGST ${Number(form.gstRate) || 18}%`} v={<Money value={quote.igst} />} />}
                 <div className="flex justify-between border-t border-slate-200 pt-2 mt-2 text-base font-bold text-brand">
                   <span>Grand Total</span><span><Money value={quote.grandTotal} /></span>
                 </div>
@@ -1146,7 +1168,7 @@ function BookingReview({ status, form, lines, addOns, quote, siteById, client, i
             <RvRow k="Company">{company?.name || '—'}</RvRow>
             <RvRow k="Booking type">{form.bookingType === 'LOOSE' ? 'Loose' : 'Regular'}</RvRow>
             <RvRow k="Payment terms">{form.paymentTerms === 'POSTPAID' ? 'Postpaid' : 'Advance'}</RvRow>
-            <RvRow k="Tax">{form.taxCategory === 'GST' ? `GST 18% · ${form.interState ? 'Inter-state' : 'Intra-state'}` : 'Non-GST'}</RvRow>
+            <RvRow k="Tax">{form.taxCategory === 'GST' ? `GST ${Number(form.gstRate) || 18}% · ${form.interState ? 'Inter-state' : 'Intra-state'}` : 'Non-GST'}</RvRow>
             {form.description && <RvRow k="Description" span>{form.description}</RvRow>}
           </div>
 
@@ -1165,9 +1187,9 @@ function BookingReview({ status, form, lines, addOns, quote, siteById, client, i
                         <td className="px-3 py-2"><span className="font-semibold text-slate-800">{s?.code}</span> <span className="text-slate-400 text-xs">{s?.location}</span></td>
                         <td className="px-3 py-2 text-xs text-slate-600">{dayjs(l.startDate).format('DD MMM YY')} – {dayjs(l.endDate).format('DD MMM YY')}</td>
                         <td className="px-3 py-2 text-right">{billedDays(l.startDate, l.endDate)}</td>
-                        <td className="px-3 py-2 text-right"><Money value={form.bookingType === 'LOOSE'
+                        <td className="px-3 py-2 text-right">{l.rentalFree ? <span className="text-emerald-600 font-semibold text-xs">Free</span> : <Money value={form.bookingType === 'LOOSE'
                           ? (Number(l.dayRateOverride) || (s?.dayRate > 0 ? s.dayRate : Math.round((s?.monthlyRate || 0) / 30)))
-                          : (Number(l.monthlyRateOverride) || s?.monthlyRate || 0)} /></td>
+                          : (Number(l.monthlyRateOverride) || s?.monthlyRate || 0)} />}</td>
                       </tr>
                     );
                   })}

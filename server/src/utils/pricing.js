@@ -16,7 +16,7 @@ function dayRateOf(monthlyRate) {
 // months then contribute exactly 30 each and any leftover days are added on. This
 // avoids the old off-by-one where a full calendar month billed 30 but a 31-day
 // span billed 31.
-function computeLine({ monthlyRate, startDate, endDate, dayRateOverride, monthlyRateOverride, dayRate: siteDayRate, billPerDay }) {
+function computeLine({ monthlyRate, startDate, endDate, dayRateOverride, monthlyRateOverride, dayRate: siteDayRate, billPerDay, rentalFree }) {
   const start = dayjs(startDate).startOf('day');
   const end = dayjs(endDate).startOf('day');
   if (end.isBefore(start)) throw new Error('End date must be on or after start date');
@@ -25,6 +25,9 @@ function computeLine({ monthlyRate, startDate, endDate, dayRateOverride, monthly
   const months = takeDown.diff(start, 'month');
   const remainingDays = takeDown.diff(start.add(months, 'month'), 'day');
   const days = Math.max(1, (months * 30) + remainingDays);
+
+  // Rental free of cost: the days still count, the rent is nil.
+  if (rentalFree) return { days, dayRate: 0, subtotal: 0 };
 
   const hasDayOverride = dayRateOverride != null && dayRateOverride !== '' && Number(dayRateOverride) > 0;
   const effMonthly = monthlyRateOverride != null && monthlyRateOverride !== '' && Number(monthlyRateOverride) > 0
@@ -53,7 +56,12 @@ function computeLine({ monthlyRate, startDate, endDate, dayRateOverride, monthly
 // from scratch) and recomputeOrderTotals (which re-prices a saved order from
 // its existing line subtotals, after a stop or a shift changed the dates).
 // `reprintTotal`: client-paid reprints — added after the discount (never discounted).
-function applyOrderCharges({ rentalSubtotal, addOnTotal, printingTotal, mountingTotal, discountPct, discountFlat, taxCategory, interState, reprintTotal = 0 }) {
+// GST rates a client can carry: standard 18%, or 5%.
+const GST_RATES = [18, 5];
+function normalizeGstRate(v) { const n = Number(v); return GST_RATES.includes(n) ? n : GST_RATE; }
+
+function applyOrderCharges({ rentalSubtotal, addOnTotal, printingTotal, mountingTotal, discountPct, discountFlat, taxCategory, interState, reprintTotal = 0, gstRate = GST_RATE }) {
+  const rate = normalizeGstRate(gstRate);
   const preDiscount = rentalSubtotal + addOnTotal + printingTotal + mountingTotal;
   // A flat ₹ discount (when > 0) overrides the percentage; capped at the pre-discount total.
   const flat = Math.round(Number(discountFlat) || 0);
@@ -63,7 +71,7 @@ function applyOrderCharges({ rentalSubtotal, addOnTotal, printingTotal, mounting
   const taxableAmount = preDiscount - discountAmount + Math.round(Number(reprintTotal) || 0);
 
   const gstApplicable = taxCategory === 'GST';
-  const gstAmount = gstApplicable ? Math.round(taxableAmount * GST_RATE / 100) : 0;
+  const gstAmount = gstApplicable ? Math.round(taxableAmount * rate / 100) : 0;
 
   let cgst = 0, sgst = 0, igst = 0;
   if (gstApplicable) {
@@ -80,7 +88,7 @@ function applyOrderCharges({ rentalSubtotal, addOnTotal, printingTotal, mounting
     discountAmount, taxableAmount, reprintTotal: Math.round(Number(reprintTotal) || 0),
     cgst, sgst, igst, gstAmount,
     grandTotal: taxableAmount + gstAmount,
-    gstRate: gstApplicable ? GST_RATE : 0,
+    gstRate: gstApplicable ? rate : 0,
   };
 }
 
@@ -103,6 +111,7 @@ function recomputeOrderTotals(order, lines) {
     taxCategory: order.taxCategory,
     interState: order.interState,
     reprintTotal: order.reprintTotal || 0,
+    gstRate: order.gstRate,
   });
 }
 
@@ -122,6 +131,7 @@ function computeOrder({
   // order's printing & mounting are their sums (noOfPrints/printRate ignored).
   chargesPerSite = false,
   reprintTotal = 0,      // existing client-paid reprints (edit keeps them)
+  gstRate = GST_RATE,    // 18 or 5
 }) {
   const lines = items.map((it) => ({
     ...computeLine(it), siteId: it.siteId,
@@ -138,7 +148,7 @@ function computeOrder({
     mountingTotal: chargesPerSite
       ? lines.reduce((s, l) => s + l.mountCharge, 0)
       : Math.round(Number(mountingCost) || 0),
-    discountPct, discountFlat, taxCategory, interState, reprintTotal,
+    discountPct, discountFlat, taxCategory, interState, reprintTotal, gstRate,
   });
 
   return { lines, ...totals };
@@ -148,12 +158,12 @@ function computeOrder({
 // on the GST-inclusive gross. For a GST order the gross carries 18% GST, so strip
 // it before applying the rate; a Non-GST payment has no GST to strip. `netReceived`
 // is what actually reaches the bank; the order is still credited the full gross.
-function computeTds(gross, pct, isGst) {
+function computeTds(gross, pct, isGst, gstRate = GST_RATE) {
   const g = Number(gross) || 0;
   const p = Number(pct) || 0;
-  const base = isGst ? g / (1 + GST_RATE / 100) : g;
+  const base = isGst ? g / (1 + normalizeGstRate(gstRate) / 100) : g;
   const tdsAmount = p > 0 ? Math.round(base * p / 100) : 0;
   return { tdsAmount, netReceived: g - tdsAmount };
 }
 
-module.exports = { computeOrder, computeLine, recomputeOrderTotals, applyOrderCharges, dayRateOf, GST_RATE, computeTds };
+module.exports = { computeOrder, computeLine, recomputeOrderTotals, applyOrderCharges, dayRateOf, GST_RATE, GST_RATES, normalizeGstRate, computeTds };

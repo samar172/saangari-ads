@@ -31,7 +31,7 @@ async function computeBookingAnalysis(params = {}) {
   const orders = await prisma.order.findMany({
     where,
     select: {
-      id: true, orderNo: true, taxCategory: true, paymentTerms: true, grandTotal: true, bookingDate: true,
+      id: true, orderNo: true, taxCategory: true, gstRate: true, paymentTerms: true, grandTotal: true, bookingDate: true,
       category: { select: { name: true } },
       client: { select: { id: true, name: true, company: true, phone: true } },
       payments: { select: { amount: true } },
@@ -53,7 +53,7 @@ async function computeBookingAnalysis(params = {}) {
     catSet.add(catName); custSet.add(custName);
     for (const it of o.items) {
       const billingExGst = Math.round(it.subtotal || 0);
-      const gst = o.taxCategory === 'GST' ? Math.round(billingExGst * 0.18) : 0;
+      const gst = o.taxCategory === 'GST' ? Math.round(billingExGst * (o.gstRate || 18) / 100) : 0;
       const total = billingExGst + gst;
       // Allocate order receipts by this line's share of the order grand total.
       const received = o.grandTotal > 0 ? Math.round(orderReceived * (total / o.grandTotal)) : 0;

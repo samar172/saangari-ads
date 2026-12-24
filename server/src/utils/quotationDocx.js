@@ -178,7 +178,7 @@ function buildBody(order, { mediaLabels = {}, ref: refIn } = {}) {
 
   const small = `${B}<w:sz w:val="16"/><w:szCs w:val="14"/>`;
   out.push(para(`${TIGHT}<w:ind w:left="7200" w:firstLine="720"/><w:rPr>${small}</w:rPr>`));
-  if (gst) out.push(para(`${TIGHT}<w:ind w:left="7200" w:firstLine="720"/><w:rPr>${B}</w:rPr>`, run('*GST Applicable 18%', small)));
+  if (gst) out.push(para(`${TIGHT}<w:ind w:left="7200" w:firstLine="720"/><w:rPr>${B}</w:rPr>`, run(`*GST Applicable ${order.gstRate || 18}%`, small)));
 
   // Terms and Conditions
   const tcFont = '<w:rFonts w:ascii="CIDFont+F2" w:hAnsi="CIDFont+F2" w:cs="CIDFont+F2"/><w:sz w:val="20"/>';

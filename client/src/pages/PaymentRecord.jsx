@@ -35,7 +35,7 @@ export default function PaymentRecord() {
   // Mirrors the server: TDS is withheld from the gross on its pre-GST value, but
   // the order is still credited the full gross — the client remits it on our behalf.
   const gross = Number(amount) || 0;
-  const tds = tdsApplicable ? tdsAmountOf(gross, tdsPct, selectedOrder?.taxCategory === 'GST') : 0;
+  const tds = tdsApplicable ? tdsAmountOf(gross, tdsPct, selectedOrder?.taxCategory === 'GST', selectedOrder?.gstRate) : 0;
 
   // If the chosen order belongs to a non-GST entity, clear any TDS toggle so a
   // stale checkbox can't send TDS the server would (rightly) reject/ignore.

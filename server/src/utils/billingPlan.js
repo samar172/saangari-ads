@@ -228,7 +228,7 @@ function draftForRange(order, start, end, others, label, { roundingOnly = false 
   const charges = applyOrderCharges({
     rentalSubtotal: pre, addOnTotal: 0, printingTotal: 0, mountingTotal: 0,
     discountPct: order.discountFlat > 0 ? 0 : order.discountPct, discountFlat: withExtras ? Math.round(order.discountFlat || 0) : 0,
-    taxCategory: order.taxCategory, interState: order.interState,
+    taxCategory: order.taxCategory, interState: order.interState, gstRate: order.gstRate,
   });
   let discount = charges.discountAmount;
   let taxable = charges.taxableAmount + reprints.reduce((s, r) => s + r.price, 0);

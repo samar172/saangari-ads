@@ -9,7 +9,7 @@ const fmtD = (d) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', mo
 // not only the next one — or custom From → To dates. Shows a live preview of
 // the bill. Reports the choice upward as { periodIndex } or { start, end }
 // (null while the choice is invalid), ready to send to POST /invoices.
-export default function BillPeriodPicker({ orderId, taxCategory, plan, onChange }) {
+export default function BillPeriodPicker({ orderId, taxCategory, gstRate, plan, onChange }) {
   const open = (plan?.periods || []).filter((p) => p.status === 'OPEN');
   const [choice, setChoice] = useState('');
   const [start, setStart] = useState('');
@@ -39,7 +39,7 @@ export default function BillPeriodPicker({ orderId, taxCategory, plan, onChange 
 
   const period = choice !== 'CUSTOM' && choice !== '' ? plan?.periods.find((p) => String(p.index) === choice) : null;
   const draft = period ? period.billNow : custom?.draft;
-  const gst = (t) => (taxCategory === 'GST' ? Math.round(t * 0.18) : 0);
+  const gst = (t) => (taxCategory === 'GST' ? Math.round(t * (Number(gstRate) || 18) / 100) : 0);
 
   useEffect(() => {
     if (period?.billNow) onChange?.({ periodIndex: period.index, draft: period.billNow });

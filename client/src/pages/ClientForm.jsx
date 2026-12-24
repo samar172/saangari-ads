@@ -6,7 +6,7 @@ import { Spinner } from '../components/ui';
 
 const EMPTY_CLIENT = {
   name: '', phone: '', email: '', company: '', gstNumber: '',
-  taxCategory: 'NON_GST', state: 'Rajasthan', address: '', categoryId: '',
+  taxCategory: 'NON_GST', gstRate: '18', state: 'Rajasthan', address: '', categoryId: '',
 };
 
 // Create or edit a client on its own page. Category is the point of this form:
@@ -36,7 +36,7 @@ export default function ClientForm() {
       setForm({
         name: c.name || '', phone: c.phone || '', email: c.email || '',
         company: c.company || '', gstNumber: c.gstNumber || '',
-        taxCategory: c.taxCategory || 'NON_GST', state: c.state || 'Rajasthan',
+        taxCategory: c.taxCategory || 'NON_GST', gstRate: String(c.gstRate || 18), state: c.state || 'Rajasthan',
         address: c.address || '', categoryId: c.categoryId ? String(c.categoryId) : '',
       });
     }).catch(() => navigate('/clients')).finally(() => setLoading(false));
@@ -107,6 +107,15 @@ export default function ClientForm() {
               <option value="GST">GST</option>
             </select>
           </div>
+          {form.taxCategory === 'GST' && (
+            <div>
+              <label className="label">GST rate</label>
+              <select className="input" value={form.gstRate} onChange={(e) => set('gstRate', e.target.value)}>
+                <option value="18">18% (standard)</option>
+                <option value="5">5%</option>
+              </select>
+            </div>
+          )}
           <div>
             <label className="label">GSTIN</label>
             <input className="input" value={form.gstNumber} onChange={(e) => set('gstNumber', e.target.value)} />

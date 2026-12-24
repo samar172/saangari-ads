@@ -104,7 +104,7 @@ function billModel(invoice) {
 
   const rows = gridRows(invoice);
   return {
-    gst, igst,
+    gst, igst, gstRate: gst ? (invoice.gstRate || 18) : 0,
     // The header image (see billHeader.js) goes in the top band — except on a
     // cancelled bill, where the band carries the CANCELLED stamp instead.
     showHeader: invoice.status !== 'CANCELLED',

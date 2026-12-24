@@ -225,7 +225,7 @@ function CampaignContext({ o }) {
   const live = o.items.filter((i) => !['CANCELLED', 'WAITLIST'].includes(i.status));
   const start = live.length ? live.reduce((a, i) => (new Date(i.startDate) < new Date(a) ? i.startDate : a), live[0].startDate) : null;
   const end = live.length ? live.reduce((a, i) => (new Date(i.endDate) > new Date(a) ? i.endDate : a), live[0].endDate) : null;
-  const tax = o.taxCategory === 'GST' ? (o.interState ? 'GST · IGST 18% (inter-state)' : 'GST · CGST 9% + SGST 9%') : 'Non-GST';
+  const tax = o.taxCategory === 'GST' ? (o.interState ? `GST · IGST ${o.gstRate || 18}% (inter-state)` : `GST · CGST ${(o.gstRate || 18) / 2}% + SGST ${(o.gstRate || 18) / 2}%`) : 'Non-GST';
   const monitoring = o.monitoring ? ['START', 'MID', 'END'].filter((p) => o[`monitor${PHASE_LABEL[p]}`]) : [];
 
   return (
@@ -385,9 +385,9 @@ function CampaignContext({ o }) {
           </dl>
           <dl className="space-y-2 text-sm mt-2 md:mt-0">
             <Row k="Taxable value"><Money value={o.taxableAmount} /></Row>
-            {o.igst > 0 && <Row k="IGST 18%"><Money value={o.igst} /></Row>}
-            {o.cgst > 0 && <Row k="CGST 9%"><Money value={o.cgst} /></Row>}
-            {o.sgst > 0 && <Row k="SGST 9%"><Money value={o.sgst} /></Row>}
+            {o.igst > 0 && <Row k={`IGST ${o.gstRate || 18}%`}><Money value={o.igst} /></Row>}
+            {o.cgst > 0 && <Row k={`CGST ${(o.gstRate || 18) / 2}%`}><Money value={o.cgst} /></Row>}
+            {o.sgst > 0 && <Row k={`SGST ${(o.gstRate || 18) / 2}%`}><Money value={o.sgst} /></Row>}
             <Row k={<span className="font-semibold text-slate-800">Grand total</span>}><span className="text-base"><Money value={o.grandTotal} /></span></Row>
             <Row k="Received so far"><span className="text-emerald-700"><Money value={o.amountPaid} /></span></Row>
           </dl>

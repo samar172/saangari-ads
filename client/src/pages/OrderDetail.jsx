@@ -400,9 +400,9 @@ function TaxToggle({ order, onChanged }) {
   return (
     <div className="mt-3 pt-3 border-t border-slate-200">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-slate-500">Currently billed {order.taxCategory === 'GST' ? 'with GST (18%)' : 'in cash (Non-GST)'}</span>
+        <span className="text-xs text-slate-500">Currently billed {order.taxCategory === 'GST' ? `with GST (${order.gstRate || 18}%)` : 'in cash (Non-GST)'}</span>
         <button type="button" className="text-xs font-medium text-brand hover:underline disabled:opacity-50" disabled={busy} onClick={switchTax}>
-          {busy ? 'Updating…' : toGst ? 'Apply GST (18%)' : 'Settle in cash (remove GST)'}
+          {busy ? 'Updating…' : toGst ? `Apply GST (${order.gstRate || 18}%)` : 'Settle in cash (remove GST)'}
         </button>
       </div>
       {err && <div className="mt-2 text-xs text-red-600">{err}</div>}
@@ -482,9 +482,9 @@ function Overview({ o, user, busy, changeStatus, onChanged }) {
           {o.addOnTotal > 0 && <Row k="Add-ons"><Money value={o.addOnTotal} /></Row>}
           {o.discountAmount > 0 && <Row k={`Discount (${o.discountPct}%)`}><span className="text-red-600">−<Money value={o.discountAmount} /></span></Row>}
           <Row k="Taxable"><Money value={o.taxableAmount} /></Row>
-          {o.cgst > 0 && <Row k="CGST 9%"><Money value={o.cgst} /></Row>}
-          {o.sgst > 0 && <Row k="SGST 9%"><Money value={o.sgst} /></Row>}
-          {o.igst > 0 && <Row k="IGST 18%"><Money value={o.igst} /></Row>}
+          {o.cgst > 0 && <Row k={`CGST ${(o.gstRate || 18) / 2}%`}><Money value={o.cgst} /></Row>}
+          {o.sgst > 0 && <Row k={`SGST ${(o.gstRate || 18) / 2}%`}><Money value={o.sgst} /></Row>}
+          {o.igst > 0 && <Row k={`IGST ${o.gstRate || 18}%`}><Money value={o.igst} /></Row>}
           <div className="flex justify-between border-t border-slate-300 pt-3 mt-2 text-base font-bold text-brand">
             <span>{o.receivable ? 'Grand Total' : 'Quoted Value'}</span><Money value={o.grandTotal} />
           </div>
@@ -539,7 +539,7 @@ function LineCard({ order, line, onChanged }) {
         <Badge status={line.status} />
       </div>
       <div className="text-sm text-slate-600 font-medium">
-        {new Date(line.startDate).toLocaleDateString('en-IN')} – {new Date(line.endDate).toLocaleDateString('en-IN')} ({line.days}d) · <Money value={line.subtotal} />
+        {new Date(line.startDate).toLocaleDateString('en-IN')} – {new Date(line.endDate).toLocaleDateString('en-IN')} ({line.days}d) · {line.rentalFree ? <span className="badge bg-emerald-100 text-emerald-700">Free rental</span> : <Money value={line.subtotal} />}
       </div>
 
       {line.displayNotes && (
@@ -955,7 +955,7 @@ function InvoicesPanel({ o, user, onChanged }) {
   }, [o.id, o.invoices?.length, o.invoices?.map((i) => i.status).join()]); // eslint-disable-line
 
   const next = plan?.next;
-  const gstOf = (taxable) => (o.taxCategory === 'GST' ? Math.round(taxable * 0.18) : 0);
+  const gstOf = (taxable) => (o.taxCategory === 'GST' ? Math.round(taxable * (o.gstRate || 18) / 100) : 0);
   const fmtD = (d) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
   async function markPaid(id) {
@@ -1126,7 +1126,7 @@ function InvoicesPanel({ o, user, onChanged }) {
           <div className="rounded-xl border border-slate-200 p-5 bg-slate-50">
             <div className="flex items-center gap-2 text-base font-semibold text-slate-800 mb-3"><Receipt size={18} /> Generate invoice for {o.orderNo}</div>
             <div className="sm:max-w-lg mb-3">
-              <BillPeriodPicker orderId={o.id} taxCategory={o.taxCategory} plan={plan} onChange={setPick} />
+              <BillPeriodPicker orderId={o.id} taxCategory={o.taxCategory} gstRate={o.gstRate} plan={plan} onChange={setPick} />
               <div className="mt-3"><BillExtras plan={plan} taxCategory={o.taxCategory} value={extras} onChange={setExtras} /></div>
             </div>
             <div className="sm:max-w-xs">
@@ -1159,7 +1159,7 @@ function InvoicesPanel({ o, user, onChanged }) {
           <div className="rounded-xl border border-slate-200 p-5 bg-slate-50">
             <div className="flex items-center gap-2 text-base font-semibold text-slate-800 mb-3"><Receipt size={18} /> Request invoice for {o.orderNo}</div>
             <div className="sm:max-w-lg mb-3">
-              <BillPeriodPicker orderId={o.id} taxCategory={o.taxCategory} plan={plan} onChange={setPick} />
+              <BillPeriodPicker orderId={o.id} taxCategory={o.taxCategory} gstRate={o.gstRate} plan={plan} onChange={setPick} />
               <div className="mt-3"><BillExtras plan={plan} taxCategory={o.taxCategory} value={extras} onChange={setExtras} /></div>
             </div>
             <div className="sm:max-w-xs">
@@ -1194,7 +1194,7 @@ function PaymentEditModal({ order, payment, isReviewer, onClose, onDone }) {
 
   const gross = Number(amount) || 0;
   const tds = tdsApplicable
-    ? (tdsMode === 'FIXED' ? Math.min(gross, Math.round(Number(tdsFixed) || 0)) : tdsAmountOf(gross, tdsPct, order.taxCategory === 'GST'))
+    ? (tdsMode === 'FIXED' ? Math.min(gross, Math.round(Number(tdsFixed) || 0)) : tdsAmountOf(gross, tdsPct, order.taxCategory === 'GST', order.gstRate))
     : 0;
 
   async function submit() {
@@ -1315,7 +1315,7 @@ function Payments({ o, user, onChanged }) {
 
   const gross = Number(form.amount) || 0;
   const tds = form.tdsApplicable
-    ? (form.tdsMode === 'FIXED' ? Math.min(gross, Math.round(Number(form.tdsFixed) || 0)) : tdsAmountOf(gross, form.tdsPct, o.taxCategory === 'GST'))
+    ? (form.tdsMode === 'FIXED' ? Math.min(gross, Math.round(Number(form.tdsFixed) || 0)) : tdsAmountOf(gross, form.tdsPct, o.taxCategory === 'GST', o.gstRate))
     : 0;
 
   async function record(e) {

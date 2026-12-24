@@ -54,7 +54,7 @@ export default function EditCampaign() {
         mountingCost: (o.noOfPrints || 0) > 0 ? Math.round((o.mountingCost || 0) / o.noOfPrints) : (o.mountingCost || 0),
         chargeMode: o.chargesPerSite ? 'SITE' : 'PRINT',
         monitoring: o.monitoring, monitorStart: o.monitorStart, monitorMid: o.monitorMid, monitorEnd: o.monitorEnd,
-        taxCategory: o.taxCategory, interState: o.interState, placeOfSupply: o.placeOfSupply || 'Rajasthan',
+        taxCategory: o.taxCategory, gstRate: String(o.gstRate || 18), interState: o.interState, placeOfSupply: o.placeOfSupply || 'Rajasthan',
         paymentTerms: o.paymentTerms,
         billingCycle: o.billingCycle || '',
         nextBillingDate: o.nextBillingDate ? o.nextBillingDate.slice(0, 10) : '',
@@ -73,8 +73,9 @@ export default function EditCampaign() {
           siteId: b.siteId,
           startDate: dayjs(b.startDate).format('YYYY-MM-DD'),
           endDate: dayjs(b.endDate).format('YYYY-MM-DD'),
-          dayRateOverride: loose ? String(b.dayRate || '') : '',
-          monthlyRateOverride: loose ? '' : (b.days > 0 ? String(Math.round((b.subtotal * 30) / b.days)) : ''),
+          rentalFree: !!b.rentalFree,
+          dayRateOverride: loose && !b.rentalFree ? String(b.dayRate || '') : '',
+          monthlyRateOverride: loose || b.rentalFree ? '' : (b.days > 0 ? String(Math.round((b.subtotal * 30) / b.days)) : ''),
           displayNotes: b.displayNotes || '',
           printCharge: o.chargesPerSite ? String(b.printCharge || 0) : undefined,
           mountCharge: o.chargesPerSite ? String(b.mountCharge || 0) : undefined,
@@ -145,7 +146,7 @@ export default function EditCampaign() {
   useEffect(() => {
     if (!form) return;
     const items = lines.filter((l) => l.siteId && l.startDate && l.endDate)
-      .map((l) => ({ siteId: l.siteId, startDate: l.startDate, endDate: l.endDate, monthlyRateOverride: l.monthlyRateOverride || undefined, dayRateOverride: l.dayRateOverride || undefined, printCharge: l.printCharge, mountCharge: l.mountCharge }));
+      .map((l) => ({ siteId: l.siteId, startDate: l.startDate, endDate: l.endDate, monthlyRateOverride: l.monthlyRateOverride || undefined, dayRateOverride: l.dayRateOverride || undefined, rentalFree: !!l.rentalFree, printCharge: l.printCharge, mountCharge: l.mountCharge }));
     if (items.length === 0) { setQuote(null); return; }
     const t = setTimeout(() => {
       api.post('/orders/quote', {
@@ -158,7 +159,7 @@ export default function EditCampaign() {
         mountingCost: (Number(form.mountingCost) || 0) * (Number(form.noOfPrints) > 0 ? Number(form.noOfPrints) : 1),
         discountPct: form.discountMode === 'FLAT' ? 0 : (Number(form.discountPct) || 0),
         discountFlat: form.discountMode === 'FLAT' ? (Number(form.discountFlat) || 0) : 0,
-        taxCategory: form.taxCategory, interState: form.interState,
+        taxCategory: form.taxCategory, gstRate: Number(form.gstRate) || 18, interState: form.interState,
       }).then((r) => setQuote(r.data)).catch(() => setQuote(null));
     }, 250);
     return () => clearTimeout(t);
@@ -188,6 +189,7 @@ export default function EditCampaign() {
         monitorMid: form.monitoring && form.monitorMid,
         monitorEnd: form.monitoring && form.monitorEnd,
         taxCategory: form.taxCategory,
+        gstRate: Number(form.gstRate) || 18,
         interState: form.interState,
         placeOfSupply: form.placeOfSupply,
         paymentTerms: form.paymentTerms,
@@ -203,6 +205,7 @@ export default function EditCampaign() {
           siteId: l.siteId, startDate: l.startDate, endDate: l.endDate,
           monthlyRateOverride: l.monthlyRateOverride || undefined,
           dayRateOverride: l.dayRateOverride || undefined,
+          rentalFree: !!l.rentalFree,
           displayNotes: l.displayNotes || undefined,
           printCharge: form.chargeMode === 'SITE' ? Number(l.printCharge) || 0 : undefined,
           mountCharge: form.chargeMode === 'SITE' ? Number(l.mountCharge) || 0 : undefined,
@@ -290,9 +293,11 @@ export default function EditCampaign() {
                         </div>
                         <div><div className="text-[10px] text-slate-400 mb-0.5">End</div><input type="date" className="input py-1 text-xs" value={l.endDate} onChange={(e) => updateLine(i, 'endDate', e.target.value)} /></div>
                         {isLoose ? (
-                          <div><div className="text-[10px] text-slate-400 mb-0.5">Rate/Day</div><input type="number" className="input py-1 text-xs" placeholder={s ? String(s.dayRate > 0 ? s.dayRate : Math.round(s.monthlyRate / 30)) : ''} value={l.dayRateOverride || ''} onChange={(e) => updateLine(i, 'dayRateOverride', e.target.value)} /></div>
+                          <div><div className="text-[10px] text-slate-400 mb-0.5">Rate/Day</div><input type="number" className="input py-1 text-xs" placeholder={s ? String(s.dayRate > 0 ? s.dayRate : Math.round(s.monthlyRate / 30)) : ''} value={l.dayRateOverride || ''} disabled={!!l.rentalFree} onChange={(e) => updateLine(i, 'dayRateOverride', e.target.value)} />
+                            <label className="flex items-center gap-1 mt-1 text-[10px] text-slate-500 cursor-pointer"><input type="checkbox" checked={!!l.rentalFree} onChange={(e) => updateLine(i, 'rentalFree', e.target.checked)} />Free rental</label></div>
                         ) : (
-                          <div><div className="text-[10px] text-slate-400 mb-0.5">Rate/Month</div><input type="number" className="input py-1 text-xs" placeholder={s ? String(s.monthlyRate) : ''} value={l.monthlyRateOverride || ''} onChange={(e) => updateLine(i, 'monthlyRateOverride', e.target.value)} /></div>
+                          <div><div className="text-[10px] text-slate-400 mb-0.5">Rate/Month</div><input type="number" className="input py-1 text-xs" placeholder={s ? String(s.monthlyRate) : ''} value={l.monthlyRateOverride || ''} disabled={!!l.rentalFree} onChange={(e) => updateLine(i, 'monthlyRateOverride', e.target.value)} />
+                            <label className="flex items-center gap-1 mt-1 text-[10px] text-slate-500 cursor-pointer"><input type="checkbox" checked={!!l.rentalFree} onChange={(e) => updateLine(i, 'rentalFree', e.target.checked)} />Free rental</label></div>
                         )}
                         <div><div className="text-[10px] text-slate-400 mb-0.5">Days</div><input type="text" className="input py-1 text-xs bg-slate-50" value={days > 0 ? days : ''} readOnly /></div>
                       </div>
@@ -496,6 +501,21 @@ export default function EditCampaign() {
                   </select>
                 </div>
               )}
+              {form.taxCategory === 'GST' && (
+                <div>
+                  <label className="label">GST rate</label>
+                  <select className="input" value={form.gstRate} onChange={(e) => set('gstRate', e.target.value)}>
+                    <option value="18">18% (standard)</option>
+                    <option value="5">5%</option>
+                  </select>
+                </div>
+              )}
+              <div className="flex items-end">
+                <label className="flex items-center gap-2 pb-2.5 cursor-pointer">
+                  <input type="checkbox" checked={lines.length > 0 && lines.every((l) => l.rentalFree)} onChange={(e) => setLines((ls) => ls.map((l) => ({ ...l, rentalFree: e.target.checked })))} />
+                  <span className="text-sm text-slate-700">Rental free of cost <span className="text-xs text-slate-400">(all sites — printing &amp; mounting still charged)</span></span>
+                </label>
+              </div>
               <div>
                 <label className="label">Discount</label>
                 <div className="flex gap-2">
@@ -531,9 +551,9 @@ export default function EditCampaign() {
                 {quote.addOnTotal > 0 && <Line k="Add-ons" v={<Money value={quote.addOnTotal} />} />}
                 {quote.discountAmount > 0 && <Line k={`Discount (${form.discountPct}%)`} v={<span className="text-red-600">−<Money value={quote.discountAmount} /></span>} />}
                 <div className="flex justify-between border-t border-slate-200 pt-2"><dt className="text-slate-600 font-medium">Taxable</dt><dd className="font-semibold"><Money value={quote.taxableAmount} /></dd></div>
-                {quote.cgst > 0 && <Line k="CGST 9%" v={<Money value={quote.cgst} />} />}
-                {quote.sgst > 0 && <Line k="SGST 9%" v={<Money value={quote.sgst} />} />}
-                {quote.igst > 0 && <Line k="IGST 18%" v={<Money value={quote.igst} />} />}
+                {quote.cgst > 0 && <Line k={`CGST ${(Number(form.gstRate) || 18) / 2}%`} v={<Money value={quote.cgst} />} />}
+                {quote.sgst > 0 && <Line k={`SGST ${(Number(form.gstRate) || 18) / 2}%`} v={<Money value={quote.sgst} />} />}
+                {quote.igst > 0 && <Line k={`IGST ${Number(form.gstRate) || 18}%`} v={<Money value={quote.igst} />} />}
                 <div className="flex justify-between border-t border-slate-200 pt-2 mt-2 text-base font-bold text-brand">
                   <span>Grand Total</span><span><Money value={quote.grandTotal} /></span>
                 </div>

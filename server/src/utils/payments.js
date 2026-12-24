@@ -19,7 +19,7 @@ async function applyPaymentEdit(paymentId, body = {}) {
   }
 
   return prisma.$transaction(async (tx) => {
-    const pay = await tx.payment.findUnique({ where: { id: paymentId }, include: { order: { select: { taxCategory: true } } } });
+    const pay = await tx.payment.findUnique({ where: { id: paymentId }, include: { order: { select: { taxCategory: true, gstRate: true } } } });
     if (!pay) throw new Error('Payment no longer exists');
 
     // Fixed-amount TDS overrides the % calc; otherwise TDS is on the pre-GST value.
@@ -28,7 +28,7 @@ async function applyPaymentEdit(paymentId, body = {}) {
       tdsAmount = Math.min(gross, Math.max(0, Math.round(Number(body.tdsAmount) || 0)));
       netReceived = gross - tdsAmount;
     } else {
-      ({ tdsAmount, netReceived } = computeTds(gross, pct, pay.order?.taxCategory === 'GST'));
+      ({ tdsAmount, netReceived } = computeTds(gross, pct, pay.order?.taxCategory === 'GST', pay.order?.gstRate));
     }
 
     await tx.payment.update({

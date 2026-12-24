@@ -120,7 +120,7 @@ function buildBillPdf(invoice, { header } = {}) {
     cell(ri, 7, ri, 7, money(value), { align: 'right', border: 'box', fill: o.fill, color: o.color });
   };
   labelRow(tTotal, 'Total', m.taxable);
-  if (m.gst) labelRow(tGst, 'GST @18%', m.gstAmount);
+  if (m.gst) labelRow(tGst, `GST @${m.gstRate}%`, m.gstAmount);
   labelRow(tGrand, 'Grand Total', m.total, { fill: '#F2DCDB', color: '#FF0000' });
   cell(words, 0, words, 7, m.wordsText, { bold: true, border: 'box' });
 
@@ -134,9 +134,9 @@ function buildBillPdf(invoice, { header } = {}) {
       ['Rate', 'Amount', 'Rate', 'Amount'].forEach((s, i) => cell(h2, 2 + i, h2, 2 + i, s, { border: 'box' }));
       cell(v, 0, v, 0, null, { border: 'box' });
       cell(v, 1, v, 1, money(m.taxable), { align: 'right', border: 'box' });
-      cell(v, 2, v, 2, '9%', { align: 'right', border: 'box' });
+      cell(v, 2, v, 2, `${m.gstRate / 2}%`, { align: 'right', border: 'box' });
       cell(v, 3, v, 3, dec(m.cgst), { align: 'right', border: 'box' });
-      cell(v, 4, v, 4, '9%', { align: 'right', border: 'box' });
+      cell(v, 4, v, 4, `${m.gstRate / 2}%`, { align: 'right', border: 'box' });
       cell(v, 5, v, 5, dec(m.sgst), { align: 'right', border: 'box' });
       cell(v, 6, v, 7, dec(m.cgst + m.sgst), { align: 'center', border: 'box' });
       cell(t, 0, t, 0, 'TOTAL', { bold: true, border: 'box' });
@@ -153,7 +153,7 @@ function buildBillPdf(invoice, { header } = {}) {
       cell(h2, 4, h2, 5, 'Amount', { align: 'center', border: 'box' });
       cell(t, 0, t, 0, 'TOTAL', { bold: true, border: 'box' });
       cell(t, 1, t, 1, money(m.taxable), { align: 'right', border: 'box' });
-      cell(t, 2, t, 3, '18%', { align: 'center', border: 'box' });
+      cell(t, 2, t, 3, `${m.gstRate}%`, { align: 'center', border: 'box' });
       cell(t, 4, t, 5, money(m.igstAmount), { align: 'center', border: 'box' });
       cell(t, 6, t, 7, dec(m.igstAmount), { align: 'center', border: 'box' });
     }
