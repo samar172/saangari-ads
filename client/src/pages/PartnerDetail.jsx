@@ -176,7 +176,7 @@ export default function PartnerDetail() {
                         onClick={() => setExpanded(expanded === j.id ? null : j.id)}
                       >
                         <td className="px-3 py-2 font-medium text-slate-800">{j.orderNo}</td>
-                        <td className="px-3 py-2">{j.client?.name}</td>
+                        <td className="px-3 py-2">{j.client?.company || j.client?.name}</td>
                         <td className="px-3 py-2 text-slate-500">{new Date(j.bookingDate).toLocaleDateString('en-IN')}</td>
                         <td className="px-3 py-2"><Badge status={j.status} /></td>
                         <td className="px-3 py-2 text-right font-medium">{j.noOfPrints || 0}</td>

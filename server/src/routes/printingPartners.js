@@ -39,7 +39,7 @@ async function loadPartnerAccount(id) {
     where: { printingPartnerId: id },
     orderBy: { bookingDate: 'desc' },
     include: {
-      client: { select: { id: true, name: true } },
+      client: { select: { id: true, name: true, company: true } },
       company: { select: { name: true } },
       items: {
         select: {
